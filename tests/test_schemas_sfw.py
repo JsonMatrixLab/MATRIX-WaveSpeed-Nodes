@@ -17,12 +17,14 @@ resolve_wan_model_id = schemas.resolve_wan_model_id
 resolve_seedance_model_id = schemas.resolve_seedance_model_id
 
 
+DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "wavespeed_sfw_schemas.json"
+
+
 def _load_raw_models() -> dict[str, dict] | None:
     raw_path = os.environ.get("WAVESPEED_RAW_SCHEMA_JSON", "").strip()
-    if not raw_path:
+    p = Path(raw_path) if raw_path else DEFAULT_FIXTURE
+    if not p.is_file():
         return None
-    p = Path(raw_path)
-    assert p.is_file(), f"WAVESPEED_RAW_SCHEMA_JSON not found: {p}"
     data = json.loads(p.read_text(encoding="utf-8"))
     out: dict[str, dict] = {}
     if isinstance(data, dict):

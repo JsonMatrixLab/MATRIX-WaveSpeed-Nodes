@@ -65,7 +65,7 @@ class MATRIX_Magi2_WaveSpeed(io.ComfyNode):
         return io.Schema(
             node_id="MATRIX_Magi2_WaveSpeed",
             display_name="MATRIX MAGI-2 WaveSpeed",
-            category="MATRIX LAB/Video",
+            category="MATRIX LAB/Video/WaveSpeed",
             description="Sand AI MAGI-2 (480B) video generation with native sound via WaveSpeed API v3.",
             inputs=[
                 io.DynamicCombo.Input(

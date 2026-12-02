@@ -87,7 +87,7 @@ class MATRIX_Seedance25_WaveSpeed(io.ComfyNode):
         return io.Schema(
             node_id="MATRIX_Seedance25_WaveSpeed",
             display_name="MATRIX SEEDANCE 2.5 WaveSpeed",
-            category="MATRIX LAB/Video",
+            category="MATRIX LAB/Video/WaveSpeed",
             description="ByteDance Seedance 2.5 Standard & Flash (Normal & Turbo) via WaveSpeed API v3.",
             inputs=[
                 io.Combo.Input(

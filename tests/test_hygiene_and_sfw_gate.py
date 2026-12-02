@@ -60,6 +60,7 @@ def test_v3_node_schemas_and_naming_contract():
         schema = cls.define_schema()
         assert schema.node_id == node_id
         assert schema.display_name == display_name
+        assert schema.category == "MATRIX LAB/Video/WaveSpeed"
         assert "\u00b7" not in schema.display_name
         # Standard VIDEO output only (SaveVideo compatible)
         assert len(schema.outputs) == 1

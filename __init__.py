@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from comfy_api.latest import ComfyExtension, io
-
 WEB_DIRECTORY = "./web"
 
 if __package__:
+    from comfy_api.latest import ComfyExtension, io
     from ._core.key_store import register_key_routes
     from .nodes import (
         MATRIX_Magi2_WaveSpeed,

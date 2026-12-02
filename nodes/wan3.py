@@ -66,7 +66,7 @@ class MATRIX_Wan3_WaveSpeed(io.ComfyNode):
         return io.Schema(
             node_id="MATRIX_Wan3_WaveSpeed",
             display_name="MATRIX WAN 3.0 WaveSpeed",
-            category="MATRIX LAB/Video",
+            category="MATRIX LAB/Video/WaveSpeed",
             description="Alibaba WAN 3.0 Standard & Prime video generation via WaveSpeed API v3.",
             inputs=[
                 io.Combo.Input(
