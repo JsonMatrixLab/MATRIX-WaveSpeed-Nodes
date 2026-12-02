@@ -132,7 +132,20 @@ class WaveSpeedClient:
             raise WaveSpeedError(f"WaveSpeed submit returned no prediction ID or poll URL: {body}")
 
         deadline = time.monotonic() + self._timeout_sec
+        consecutive_errors = 0
+        max_transient_errors = 5
+        transient_codes = {429, 500, 502, 503, 504}
+
+        def _check_interrupt() -> None:
+            try:
+                import comfy.model_management as mm  # type: ignore
+
+                mm.throw_exception_if_processing_interrupted()
+            except ImportError:
+                pass
+
         while True:
+            _check_interrupt()
             status = str(data.get("status", "")).lower()
             if status == "completed":
                 outputs = data.get("outputs") or []
@@ -145,17 +158,47 @@ class WaveSpeedClient:
             if time.monotonic() >= deadline:
                 raise WaveSpeedError(f"WaveSpeed prediction {pred_id} timed out after {self._timeout_sec:.0f}s.")
 
-            time.sleep(self._poll_interval)
-            poll = self._session.get(
-                poll_url,
-                headers={"Authorization": f"Bearer {self._api_key}"},
-                timeout=30,
-            )
+            sleep_sec = self._poll_interval if consecutive_errors == 0 else min(10.0, self._poll_interval * (consecutive_errors + 1))
+            time.sleep(sleep_sec)
+            _check_interrupt()
+            try:
+                poll = self._session.get(
+                    poll_url,
+                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    timeout=30,
+                )
+            except requests.RequestException as exc:
+                consecutive_errors += 1
+                if consecutive_errors >= max_transient_errors:
+                    raise WaveSpeedError(
+                        f"WaveSpeed poll network error for {pred_id} after {consecutive_errors} retries: {exc}"
+                    ) from exc
+                continue
+
+            if poll.status_code in transient_codes:
+                consecutive_errors += 1
+                if consecutive_errors >= max_transient_errors:
+                    raise WaveSpeedError(
+                        f"WaveSpeed poll failed for {pred_id} ({poll.status_code}) after {consecutive_errors} retries: {poll.text[:300]}"
+                    )
+                continue
+
             if poll.status_code != 200:
                 raise WaveSpeedError(
                     f"WaveSpeed poll failed for {pred_id} ({poll.status_code}): {poll.text[:300]}"
                 )
-            data = poll.json().get("data") or {}
+            try:
+                parsed = poll.json()
+            except ValueError as exc:
+                consecutive_errors += 1
+                if consecutive_errors >= max_transient_errors:
+                    raise WaveSpeedError(
+                        f"WaveSpeed poll returned invalid JSON for {pred_id} after {consecutive_errors} retries."
+                    ) from exc
+                continue
+
+            consecutive_errors = 0
+            data = parsed.get("data") or {}
 
     def download_video_to_file(self, video_url: str, output_dir: Path | None = None, prefix: str = "wavespeed") -> Path:
         """Download finished video URL to a local file inside ComfyUI temp directory."""
@@ -172,13 +215,17 @@ class WaveSpeedClient:
         digest = hashlib.sha256(f"{video_url}:{time.time_ns()}".encode("utf-8")).hexdigest()[:12]
         target = output_dir / f"{prefix}_{digest}{ext}"
 
-        with self._session.get(video_url, stream=True, timeout=180) as resp:
-            if resp.status_code != 200:
-                raise WaveSpeedError(f"Video download failed ({resp.status_code}): {video_url}")
-            with target.open("wb") as handle:
-                for chunk in resp.iter_content(chunk_size=1024 * 256):
-                    if chunk:
-                        handle.write(chunk)
+        try:
+            with self._session.get(video_url, stream=True, timeout=180) as resp:
+                if resp.status_code != 200:
+                    raise WaveSpeedError(f"Video download failed ({resp.status_code}): {video_url}")
+                with target.open("wb") as handle:
+                    for chunk in resp.iter_content(chunk_size=1024 * 256):
+                        if chunk:
+                            handle.write(chunk)
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
         return target
 
 

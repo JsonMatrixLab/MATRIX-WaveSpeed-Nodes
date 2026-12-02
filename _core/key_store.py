@@ -110,8 +110,10 @@ def register_key_routes(route_path: str = "/matrix-wavespeed/key") -> None:
             body = await request.json()
         except Exception:
             return web.json_response({"error": "Invalid JSON body."}, status=400)
+        if not isinstance(body, dict) or not isinstance(body.get("api_key"), str):
+            return web.json_response({"error": "'api_key' must be a non-empty string."}, status=400)
         try:
-            payload = save_local_key(str(body.get("api_key", "")))
+            payload = save_local_key(body["api_key"])
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         return web.json_response(payload)

@@ -15,7 +15,7 @@ from .._core.media import (
     single_image_to_png,
     video_input_to_bytes,
 )
-from .._core.schemas import build_strict_payload, resolve_wan_model_id
+from .._core.schemas import build_strict_payload, resolve_wan_model_id, validate_before_upload
 
 _AR_5 = ["16:9", "9:16", "1:1", "4:3", "3:4"]
 _AR_I2V = ["auto", "16:9", "9:16", "1:1", "4:3", "3:4"]
@@ -155,6 +155,7 @@ class MATRIX_Wan3_WaveSpeed(io.ComfyNode):
                     min=-1,
                     max=2147483647,
                     step=1,
+                    control_after_generate=False,
                     tooltip="Random seed (-1 uses a random seed).",
                 ),
             ],
@@ -177,7 +178,6 @@ class MATRIX_Wan3_WaveSpeed(io.ComfyNode):
     ) -> io.NodeOutput:
         selected_mode = str(mode.get("mode", "text-to-video"))
         model_id = resolve_wan_model_id(tier, selected_mode)
-        client = WaveSpeedClient()
 
         effective_duration = int(duration)
         if selected_mode == "video-edit" and effective_duration > 15:
@@ -194,26 +194,62 @@ class MATRIX_Wan3_WaveSpeed(io.ComfyNode):
         }
 
         if selected_mode == "image-to-video":
+            validate_before_upload(
+                model_id,
+                fields,
+                {"image": mode.get("image") is not None, "last_image": mode.get("last_image") is not None},
+            )
+            client = WaveSpeedClient()
             if mode.get("image") is not None:
                 fields["image"] = client.upload_bytes(single_image_to_png(mode["image"]), "wan3_first.png")
             if mode.get("last_image") is not None:
                 fields["last_image"] = client.upload_bytes(single_image_to_png(mode["last_image"]), "wan3_last.png")
         elif selected_mode == "reference-to-video":
+            validate_before_upload(
+                model_id,
+                fields,
+                {},
+                {
+                    "reference_images": len(extract_ordered_autogrow(mode.get("reference_images"))),
+                    "reference_videos": len(extract_ordered_autogrow(mode.get("reference_videos"))),
+                    "reference_audios": len(extract_ordered_autogrow(mode.get("reference_audios"))),
+                },
+            )
+            client = WaveSpeedClient()
             fields["reference_images"] = _upload_ref_images(client, mode.get("reference_images"))
             fields["reference_videos"] = _upload_ref_videos(client, mode.get("reference_videos"))
             fields["reference_audios"] = _upload_ref_audios(client, mode.get("reference_audios"))
         elif selected_mode == "video-edit":
+            validate_before_upload(
+                model_id,
+                fields,
+                {"video": mode.get("video") is not None},
+                {
+                    "reference_images": len(extract_ordered_autogrow(mode.get("reference_images"))),
+                    "reference_audios": len(extract_ordered_autogrow(mode.get("reference_audios"))),
+                },
+            )
+            client = WaveSpeedClient()
             if mode.get("video") is not None:
                 raw, name = video_input_to_bytes(mode["video"])
                 fields["video"] = client.upload_bytes(raw, f"wan3_src_{name}")
             fields["reference_images"] = _upload_ref_images(client, mode.get("reference_images"))
             fields["reference_audios"] = _upload_ref_audios(client, mode.get("reference_audios"))
         elif selected_mode == "video-extend":
+            validate_before_upload(
+                model_id,
+                fields,
+                {"video": mode.get("video") is not None, "last_image": mode.get("last_image") is not None},
+            )
+            client = WaveSpeedClient()
             if mode.get("video") is not None:
                 raw, name = video_input_to_bytes(mode["video"])
                 fields["video"] = client.upload_bytes(raw, f"wan3_ext_{name}")
             if mode.get("last_image") is not None:
                 fields["last_image"] = client.upload_bytes(single_image_to_png(mode["last_image"]), "wan3_last.png")
+        else:
+            validate_before_upload(model_id, fields, {})
+            client = WaveSpeedClient()
 
         payload = build_strict_payload(model_id, fields)
         result = client.submit_and_poll(model_id, payload)

@@ -327,7 +327,16 @@ def build_strict_payload(model_id: str, raw_fields: dict[str, Any]) -> dict[str,
             continue
         if val is None:
             continue
-        if isinstance(val, str):
+        if key == "duration":
+            val = int(val)
+            lo, hi = spec.int_ranges["duration"]
+            if not (lo <= val <= hi):
+                raise SchemaValidationError(
+                    f"{model_id}: 'duration' must be between {lo} and {hi} (got {val})."
+                )
+        elif key == "seed":
+            val = int(val)
+        elif isinstance(val, str):
             cleaned = val.strip()
             if not cleaned:
                 continue
@@ -342,15 +351,6 @@ def build_strict_payload(model_id: str, raw_fields: dict[str, Any]) -> dict[str,
                 raise SchemaValidationError(
                     f"{model_id}: '{key}' accepts at most {max_n} items (got {len(val)})."
                 )
-        elif key == "duration":
-            val = int(val)
-            lo, hi = spec.int_ranges["duration"]
-            if not (lo <= val <= hi):
-                raise SchemaValidationError(
-                    f"{model_id}: 'duration' must be between {lo} and {hi} (got {val})."
-                )
-        elif key == "seed":
-            val = int(val)
 
         if key in spec.enums:
             allowed_vals = spec.enums[key]
@@ -366,3 +366,23 @@ def build_strict_payload(model_id: str, raw_fields: dict[str, Any]) -> dict[str,
             f"{model_id}: missing required input(s): {', '.join(missing)}."
         )
     return payload
+
+
+def validate_before_upload(
+    model_id: str,
+    scalar_fields: dict[str, Any],
+    media_presence: dict[str, bool],
+    media_counts: dict[str, int] | None = None,
+) -> None:
+    """Fail fast before uploading media if required fields, bounds, or item limits are violated."""
+    spec = SFW_ENDPOINTS.get(model_id)
+    if spec is None:
+        raise SchemaValidationError(f"Unknown SFW WaveSpeed endpoint: {model_id}")
+    synthetic: dict[str, Any] = dict(scalar_fields)
+    for k, present in media_presence.items():
+        if present:
+            synthetic[k] = "https://example.invalid/media"
+    for k, count in (media_counts or {}).items():
+        if count > 0:
+            synthetic[k] = ["https://example.invalid/media"] * count
+    build_strict_payload(model_id, synthetic)

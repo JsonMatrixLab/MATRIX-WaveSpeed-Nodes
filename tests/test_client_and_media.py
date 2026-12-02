@@ -125,3 +125,68 @@ def test_media_encoders_and_autogrow_ordering():
 
     ordered = media.extract_ordered_autogrow({"image_02": "B", "image_01": "A", "image_03": None})
     assert ordered == ["A", "B"]
+
+
+def test_poll_retries_transient_502_before_succeeding():
+    calls = {"n": 0}
+
+    class FlakySession:
+        def post(self, url, headers=None, json=None, timeout=None):
+            return _FakeResp(200, {"data": {"id": "pred_flaky", "status": "processing"}})
+
+        def get(self, url, headers=None, timeout=None):
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                return _FakeResp(502, {"error": "bad gateway"})
+            return _FakeResp(
+                200,
+                {"data": {"id": "pred_flaky", "status": "completed", "outputs": ["https://cdn.example.com/ok.mp4"]}},
+            )
+
+    c = client_mod.WaveSpeedClient(api_key="ws_dummy_key", session=FlakySession(), poll_interval=0.001)
+    result = c.submit_and_poll("sand-ai/magi-2/text-to-video", {"prompt": "hi", "duration": 4})
+    assert result["status"] == "completed"
+    assert calls["n"] == 3
+
+
+def test_download_cleans_up_partial_file_on_stream_error(tmp_path: Path):
+    class BrokenStreamResp:
+        status_code = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def iter_content(self, chunk_size: int = 65536):
+            yield b"partial_mp4_bytes"
+            raise RuntimeError("connection reset")
+
+    class BrokenSession:
+        def get(self, url, stream=True, timeout=None):
+            return BrokenStreamResp()
+
+    c = client_mod.WaveSpeedClient(api_key="ws_dummy_key", session=BrokenSession())
+    with pytest.raises(RuntimeError, match="connection reset"):
+        c.download_video_to_file("https://cdn.example.com/v.mp4", output_dir=tmp_path)
+    assert list(tmp_path.glob("*")) == []
+
+
+def test_trimmed_video_materializes_via_save_to():
+    class TrimmedVideo:
+        def get_active_trim_window(self):
+            return (1.0, 3.0)
+
+        def get_active_crop_rect(self):
+            return None
+
+        def get_stream_source(self):
+            raise AssertionError("Must not read raw untrimmed source")
+
+        def save_to(self, path: str):
+            Path(path).write_bytes(b"trimmed_mp4")
+
+    data, name = media.video_input_to_bytes(TrimmedVideo())
+    assert data == b"trimmed_mp4"
+    assert name == "input.mp4"

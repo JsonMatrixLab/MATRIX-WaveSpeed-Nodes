@@ -1,6 +1,6 @@
 # MATRIX WaveSpeed Nodes
 
-Native ComfyUI V3 video generation nodes for WaveSpeed API v3, built with the MATRIX HALO PRIME interface for both Classic 1.0 and Nodes 2.0.
+Native ComfyUI V3 video generation nodes for WaveSpeed API v3, built with the MATRIX HALO interface for both Classic 1.0 and Nodes 2.0.
 
 ## Included Nodes
 
@@ -15,7 +15,7 @@ Native ComfyUI V3 video generation nodes for WaveSpeed API v3, built with the MA
 - **Standard ComfyUI IO**: Accepts standard `IMAGE`, `VIDEO`, and `AUDIO` inputs (with V3 `Autogrow` multi-reference sockets) and returns a standard `VIDEO` output that plugs directly into `SaveVideo`.
 - **Safe API Key Storage**: Enter your WaveSpeed API key in the masked top bar (`Save` / `Clear`). Keys are stored locally inside your ComfyUI user directory (`matrix_wavespeed_key.json`) and are never serialized into workflow JSON or PNG metadata. `WAVESPEED_API_KEY` environment fallback is also supported.
 - **Strict Payload Validation**: Automatically enforces WaveSpeed v3 `additionalProperties: false` schemas across all 35 endpoints, uploading local media via the 2-step `/api/v3/media/uploads` flow.
-- **MATRIX HALO PRIME UI**: Works seamlessly in both Classic 1.0 and Nodes 2.0 with click-and-slide duration scrubbing, fluid resizing prompt box, and toggleable motion (`Settings -> MATRIXLAB.HALO.Motion`).
+- **MATRIX HALO UI**: Works seamlessly in both Classic 1.0 and Nodes 2.0 with click-and-slide duration scrubbing, fluid resizing prompt box, and toggleable motion (`Settings -> MATRIXLAB.HALO.Motion`).
 
 ## Installation
 

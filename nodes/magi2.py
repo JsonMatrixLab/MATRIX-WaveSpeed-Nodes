@@ -15,7 +15,7 @@ from .._core.media import (
     single_image_to_png,
     video_input_to_bytes,
 )
-from .._core.schemas import build_strict_payload, resolve_magi2_model_id
+from .._core.schemas import build_strict_payload, resolve_magi2_model_id, validate_before_upload
 
 _AR_ALL = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]
 _AR_I2V = ["auto", "16:9", "9:16", "1:1", "4:3", "3:4"]
@@ -132,7 +132,6 @@ class MATRIX_Magi2_WaveSpeed(io.ComfyNode):
     ) -> io.NodeOutput:
         selected_mode = str(mode.get("mode", "reference-to-video"))
         model_id = resolve_magi2_model_id(selected_mode)
-        client = WaveSpeedClient()
 
         fields: dict[str, Any] = {
             "prompt": prompt,
@@ -142,16 +141,33 @@ class MATRIX_Magi2_WaveSpeed(io.ComfyNode):
         }
 
         if selected_mode == "image-to-video":
-            img = mode.get("image")
-            if img is not None:
-                fields["image"] = client.upload_bytes(single_image_to_png(img), "magi2_first.png")
-            last_img = mode.get("last_image")
-            if last_img is not None:
-                fields["last_image"] = client.upload_bytes(single_image_to_png(last_img), "magi2_last.png")
+            validate_before_upload(
+                model_id,
+                fields,
+                {"image": mode.get("image") is not None, "last_image": mode.get("last_image") is not None},
+            )
+            client = WaveSpeedClient()
+            if mode.get("image") is not None:
+                fields["image"] = client.upload_bytes(single_image_to_png(mode["image"]), "magi2_first.png")
+            if mode.get("last_image") is not None:
+                fields["last_image"] = client.upload_bytes(single_image_to_png(mode["last_image"]), "magi2_last.png")
         elif selected_mode == "reference-to-video":
+            img_items = extract_ordered_autogrow(mode.get("images"))
+            vid_items = extract_ordered_autogrow(mode.get("videos"))
+            aud_items = extract_ordered_autogrow(mode.get("audios"))
+            validate_before_upload(
+                model_id,
+                fields,
+                {},
+                {"images": len(img_items), "videos": len(vid_items), "audios": len(aud_items)},
+            )
+            client = WaveSpeedClient()
             fields["images"] = _upload_image_group(client, mode.get("images"))
             fields["videos"] = _upload_video_group(client, mode.get("videos"))
             fields["audios"] = _upload_audio_group(client, mode.get("audios"))
+        else:
+            validate_before_upload(model_id, fields, {})
+            client = WaveSpeedClient()
 
         payload = build_strict_payload(model_id, fields)
         result = client.submit_and_poll(model_id, payload)

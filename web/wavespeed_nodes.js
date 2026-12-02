@@ -1,8 +1,8 @@
 /**
- * MATRIX WaveSpeed Nodes — HALO PRIME Frontend Registration (MAGI-2, WAN 3.0, Seedance 2.5).
+ * MATRIX WaveSpeed Nodes — HALO Frontend Registration (MAGI-2, WAN 3.0, Seedance 2.5).
  */
 
-import { findWidget, registerHaloPrimePack } from "./halo_prime_shell.mjs";
+import { findWidget, registerHaloPack } from "./halo_shell.mjs";
 
 const MAGI2_MODES = [
   { value: "reference-to-video", label: "Reference" },
@@ -68,7 +68,7 @@ function getSeedancePricePerSec(tier, mode, speed) {
   return isTurbo ? 0.20 : 0.36;
 }
 
-registerHaloPrimePack({
+registerHaloPack({
   extensionName: "MATRIXLAB.WaveSpeed.SFW",
   nodes: [
     // 1. MATRIX MAGI-2 WaveSpeed

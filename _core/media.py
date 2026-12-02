@@ -7,6 +7,7 @@ import io
 from pathlib import Path
 import tempfile
 from typing import Any
+import wave
 
 import numpy as np
 from PIL import Image
@@ -31,7 +32,10 @@ def extract_ordered_autogrow(group: Any) -> list[Any]:
 
 def _tensor_to_numpy(tensor: Any) -> np.ndarray:
     if hasattr(tensor, "detach"):
-        arr = tensor.detach().cpu().numpy()
+        t = tensor.detach().cpu()
+        if hasattr(t, "float"):
+            t = t.float()
+        arr = t.numpy()
     else:
         arr = np.asarray(tensor)
     return arr
@@ -76,7 +80,13 @@ def video_input_to_bytes(video: Any) -> tuple[bytes, str]:
     if isinstance(video, (str, Path)):
         p = Path(video)
         return p.read_bytes(), p.name or "input.mp4"
-    if hasattr(video, "get_stream_source"):
+    has_trim = callable(getattr(video, "get_active_trim_window", None)) and any(
+        v != 0 for v in (video.get_active_trim_window() or ())
+    )
+    has_crop = callable(getattr(video, "get_active_crop_rect", None)) and (
+        video.get_active_crop_rect() is not None
+    )
+    if not (has_trim or has_crop) and hasattr(video, "get_stream_source"):
         src = video.get_stream_source()
         if isinstance(src, (str, Path)) and Path(src).is_file():
             p = Path(src)
@@ -107,18 +117,23 @@ def audio_input_to_wav_bytes(audio: Any) -> tuple[bytes, str]:
     if not isinstance(audio, Mapping) or "waveform" not in audio or "sample_rate" not in audio:
         raise ValueError("Expected ComfyUI AUDIO dict with 'waveform' and 'sample_rate'.")
 
-    from scipy.io import wavfile
-
     sr = int(audio["sample_rate"])
     wf = _tensor_to_numpy(audio["waveform"])
     # Standard ComfyUI AUDIO waveform shape is [batch, channels, samples]
     if wf.ndim == 3:
         wf = wf[0]
     if wf.ndim == 2:
-        # [channels, samples] -> [samples, channels] for scipy wavfile
+        # [channels, samples] -> [samples, channels]
+        channels = int(wf.shape[0])
         wf = wf.T
+    else:
+        channels = 1
     pcm = np.clip(wf, -1.0, 1.0)
-    int16 = (pcm * 32767.0).round().astype(np.int16)
+    int16 = (pcm * 32767.0).round().astype("<i2")
     buf = io.BytesIO()
-    wavfile.write(buf, sr, int16)
+    with wave.open(buf, "wb") as wf_out:
+        wf_out.setnchannels(channels)
+        wf_out.setsampwidth(2)
+        wf_out.setframerate(sr)
+        wf_out.writeframes(int16.tobytes())
     return buf.getvalue(), "input.wav"

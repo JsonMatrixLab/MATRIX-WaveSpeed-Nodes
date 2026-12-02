@@ -1,5 +1,5 @@
 /**
- * MATRIX HALO Prime — Zero-Flicker Bucketed Matrix-Rain & Unified Border Motion Scheduler.
+ * MATRIX HALO — Zero-Flicker Bucketed Matrix-Rain & Unified Border Motion Scheduler.
  *
  * Invariants:
  *  1. Motion is ON by default regardless of OS prefers-reduced-motion.
@@ -27,8 +27,8 @@ export const RAIN_CONFIG = Object.freeze({
   minBucketH: 1024,
 });
 
-const SCHEDULER_SYM = Symbol.for("matrix.halo.prime.scheduler");
-const MOTION_MODE_SYM = Symbol.for("matrix.halo.prime.motion.mode");
+const SCHEDULER_SYM = Symbol.for("matrix.halo.scheduler");
+const MOTION_MODE_SYM = Symbol.for("matrix.halo.motion.mode");
 const ATLAS_CACHE = new Map();
 
 export function isVueNodesMode() {
@@ -234,7 +234,7 @@ export function createNodeMotion({ app, node, getColor, alphaScale = 0.9, onBord
         const alpha = (headAlpha - k * alphaStep) * alphaScale;
         if (alpha <= 0.005) continue;
         ctx.globalAlpha = alpha;
-        const gIdx = (d.phase + k + headTick) % atlas.count;
+        const gIdx = (((d.phase + k + headTick) % atlas.count) + atlas.count) % atlas.count;
         ctx.drawImage(atlas.canvas, gIdx * cell, 0, cell, cell, d.x, yy, cell, cell);
       }
     }

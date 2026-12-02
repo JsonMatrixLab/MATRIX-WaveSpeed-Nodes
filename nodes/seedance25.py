@@ -21,6 +21,7 @@ from .._core.schemas import (
     SFW_ENDPOINTS,
     build_strict_payload,
     resolve_seedance_model_id,
+    validate_before_upload,
 )
 
 LOGGER = logging.getLogger("matrix_wavespeed.seedance25")
@@ -107,9 +108,9 @@ class MATRIX_Seedance25_WaveSpeed(io.ComfyNode):
                         io.DynamicCombo.Option(
                             "text-to-video",
                             [
-                                _autogrow(io.Image, "reference_images", "image", "image", 10),
-                                _autogrow(io.Video, "reference_videos", "video", "video", 5),
-                                _autogrow(io.Audio, "reference_audios", "audio", "audio", 5),
+                                _autogrow(io.Image, "reference_images", "image", "image", 30),
+                                _autogrow(io.Video, "reference_videos", "video", "video", 10),
+                                _autogrow(io.Audio, "reference_audios", "audio", "audio", 10),
                                 io.Combo.Input("aspect_ratio", options=_AR_6, default="16:9"),
                             ],
                         ),
@@ -123,9 +124,9 @@ class MATRIX_Seedance25_WaveSpeed(io.ComfyNode):
                         io.DynamicCombo.Option(
                             "reference-to-video",
                             [
-                                _autogrow(io.Image, "reference_images", "image", "image", 10),
-                                _autogrow(io.Video, "reference_videos", "video", "video", 5),
-                                _autogrow(io.Audio, "reference_audios", "audio", "audio", 5),
+                                _autogrow(io.Image, "reference_images", "image", "image", 30),
+                                _autogrow(io.Video, "reference_videos", "video", "video", 10),
+                                _autogrow(io.Audio, "reference_audios", "audio", "audio", 10),
                                 io.Combo.Input("aspect_ratio", options=_AR_6, default="16:9"),
                             ],
                         ),
@@ -133,8 +134,8 @@ class MATRIX_Seedance25_WaveSpeed(io.ComfyNode):
                             "video-edit",
                             [
                                 io.Video.Input("video", display_name="video"),
-                                _autogrow(io.Image, "reference_images", "image", "image", 10),
-                                _autogrow(io.Audio, "reference_audios", "audio", "audio", 5),
+                                _autogrow(io.Image, "reference_images", "image", "image", 30),
+                                _autogrow(io.Audio, "reference_audios", "audio", "audio", 10),
                             ],
                         ),
                         io.DynamicCombo.Option(
@@ -147,7 +148,7 @@ class MATRIX_Seedance25_WaveSpeed(io.ComfyNode):
                             "motion-control",
                             [
                                 io.Video.Input("video", display_name="video"),
-                                _autogrow(io.Image, "reference_images", "image", "image", 10),
+                                _autogrow(io.Image, "reference_images", "image", "image", 30),
                             ],
                         ),
                         io.DynamicCombo.Option(
@@ -216,7 +217,6 @@ class MATRIX_Seedance25_WaveSpeed(io.ComfyNode):
                 selected_mode,
             )
         model_id = resolve_seedance_model_id(tier, selected_mode, speed)
-        client = WaveSpeedClient()
 
         fields: dict[str, Any] = {
             "prompt": prompt,
@@ -228,35 +228,80 @@ class MATRIX_Seedance25_WaveSpeed(io.ComfyNode):
         }
 
         if selected_mode in ("text-to-video", "reference-to-video"):
+            validate_before_upload(
+                model_id,
+                fields,
+                {},
+                {
+                    "reference_images": len(extract_ordered_autogrow(mode.get("reference_images"))),
+                    "reference_videos": len(extract_ordered_autogrow(mode.get("reference_videos"))),
+                    "reference_audios": len(extract_ordered_autogrow(mode.get("reference_audios"))),
+                },
+            )
+            client = WaveSpeedClient()
             fields["reference_images"] = _upload_ref_images(client, mode.get("reference_images"))
             fields["reference_videos"] = _upload_ref_videos(client, mode.get("reference_videos"))
             fields["reference_audios"] = _upload_ref_audios(client, mode.get("reference_audios"))
         elif selected_mode == "image-to-video":
+            validate_before_upload(
+                model_id,
+                fields,
+                {"image": mode.get("image") is not None, "last_image": mode.get("last_image") is not None},
+            )
+            client = WaveSpeedClient()
             if mode.get("image") is not None:
                 fields["image"] = client.upload_bytes(single_image_to_png(mode["image"]), "seedance_first.png")
             if mode.get("last_image") is not None:
                 fields["last_image"] = client.upload_bytes(single_image_to_png(mode["last_image"]), "seedance_last.png")
         elif selected_mode == "video-edit":
+            validate_before_upload(
+                model_id,
+                fields,
+                {"video": mode.get("video") is not None},
+                {
+                    "reference_images": len(extract_ordered_autogrow(mode.get("reference_images"))),
+                    "reference_audios": len(extract_ordered_autogrow(mode.get("reference_audios"))),
+                },
+            )
+            client = WaveSpeedClient()
             if mode.get("video") is not None:
                 raw, name = video_input_to_bytes(mode["video"])
                 fields["video"] = client.upload_bytes(raw, f"seedance_edit_{name}")
             fields["reference_images"] = _upload_ref_images(client, mode.get("reference_images"))
             fields["reference_audios"] = _upload_ref_audios(client, mode.get("reference_audios"))
         elif selected_mode == "video-extend":
+            validate_before_upload(model_id, fields, {"video": mode.get("video") is not None})
+            client = WaveSpeedClient()
             if mode.get("video") is not None:
                 raw, name = video_input_to_bytes(mode["video"])
                 fields["video"] = client.upload_bytes(raw, f"seedance_ext_{name}")
         elif selected_mode == "motion-control":
+            validate_before_upload(
+                model_id,
+                fields,
+                {"video": mode.get("video") is not None},
+                {"reference_images": len(extract_ordered_autogrow(mode.get("reference_images")))},
+            )
+            client = WaveSpeedClient()
             if mode.get("video") is not None:
                 raw, name = video_input_to_bytes(mode["video"])
                 fields["video"] = client.upload_bytes(raw, f"seedance_motion_{name}")
             fields["reference_images"] = _upload_ref_images(client, mode.get("reference_images"))
         elif selected_mode == "talking-avatar":
+            validate_before_upload(
+                model_id,
+                fields,
+                {"image": mode.get("image") is not None, "audio": mode.get("audio") is not None},
+            )
+            client = WaveSpeedClient()
             if mode.get("image") is not None:
                 fields["image"] = client.upload_bytes(single_image_to_png(mode["image"]), "seedance_avatar.png")
             if mode.get("audio") is not None:
                 raw, name = audio_input_to_wav_bytes(mode["audio"])
                 fields["audio"] = client.upload_bytes(raw, f"seedance_aud_{name}")
+        else:
+            validate_before_upload(model_id, fields, {})
+            client = WaveSpeedClient()
 
         payload = build_strict_payload(model_id, fields)
         result = client.submit_and_poll(model_id, payload)
