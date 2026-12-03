@@ -1055,8 +1055,10 @@ function createControlKit(node, triggerSync, triggerLayout) {
     stopCanvasEvents(input);
     const commitSeed = () => {
       const parsed = parseInt(input.value.trim(), 10);
-      const val = Number.isFinite(parsed) && parsed >= -1 ? Math.min(2147483647, parsed) : -1;
-      setCanonicalWidget(node, findWidget(node, widgetName), val);
+      const w = findWidget(node, widgetName);
+      const maxSeed = Number.isFinite(Number(w?.options?.max)) && Number(w?.options?.max) > 0 ? Number(w.options.max) : 2147483647;
+      const val = Number.isFinite(parsed) && parsed >= -1 ? Math.min(maxSeed, parsed) : -1;
+      setCanonicalWidget(node, w, val);
       input.value = String(val);
       triggerSync();
     };
@@ -1412,9 +1414,11 @@ function attachPrototypeHooks(nodeType, spec) {
   const origOnConnChange = proto.onConnectionsChange;
   proto.onConnectionsChange = function (...args) {
     const res = origOnConnChange?.apply(this, args);
+    this[HUD_SYM]?.syncFromNode?.();
     requestAnimationFrame(() => {
       if (!this._matrixHaloRemoved) {
         hideCanonicalWidgetsForClassic(this);
+        this[HUD_SYM]?.syncFromNode?.();
         this[HUD_SYM]?.enforceBounds?.(false);
       }
     });
